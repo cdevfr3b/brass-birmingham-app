@@ -49,10 +49,12 @@ export function HintPopup({
   onClose: () => void;
 }): ReactElement {
   const { locations, industries } = groupDeck(playerCount);
-  const width = 300;
-  // 右缘与按钮右缘对齐(防右侧文字超出屏幕),越界时夹回视口内
-  const left = Math.max(8, Math.min(anchor.right - width, window.innerWidth - width - 8));
-  const top = anchor.bottom + 6;
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 800;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+  const width = Math.min(300, Math.max(240, vw - 16));
+  // 右缘与按钮右缘对齐(防右侧文字超出屏幕),越界时夹回视口内;纵向亦夹紧防手机底端裁切
+  const left = Math.max(8, Math.min(anchor.right - width, vw - width - 8));
+  const top = Math.max(12, Math.min(anchor.bottom + 6, vh - 360));
   return (
     <>
       <div className="hint-backdrop" data-testid="hint-backdrop" onClick={onClose} />

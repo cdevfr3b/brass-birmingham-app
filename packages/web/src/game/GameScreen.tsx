@@ -23,6 +23,7 @@ import { HintPopup } from './HintPopup';
 import type { AnchorRect } from './HintPopup';
 import { HandBar, LogPanel, PlayerBoard, cardImageSrc, playerName } from './Panels';
 import { TopActionBar } from './TopActionBar';
+import { MobileActionBar } from './MobileActionBar';
 import { PrefsModal } from './PrefsModal';
 import type { HandRaiseMode, StackViewMode } from './PrefsModal';
 import type { TopActionKind } from './TopActionBar';
@@ -434,10 +435,11 @@ function GameBoard({
     if (saved === 'wide') return true;
     return true;
   });
-  // 触控模式辅助状态：地图缩放倍数、底部手牌展开/收起、玩家板块抽屉、顶部更多菜单
+  // 触控模式辅助状态：地图缩放倍数、底部手牌展开/收起、玩家板块抽屉与版图缩放模式、顶部更多菜单
   const [mapZoom, setMapZoom] = useState<number>(1);
   const [handExpanded, setHandExpanded] = useState<boolean>(true);
   const [inspectSeat, setInspectSeat] = useState<PlayerIndex | null>(null);
+  const [sheetView, setSheetView] = useState<'fit' | 'zoom' | 'list'>('fit');
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
   // 行动日志弹窗开关(合并打出记录)
   const [actionLogOpen, setActionLogOpen] = useState(false);
@@ -456,9 +458,11 @@ function GameBoard({
   const [logStyle, setLogStyle] = useState<'split' | 'grouped'>(
     () => (storage?.getItem('brass-log-style') === 'grouped' ? 'grouped' : 'split'),
   );
-  // 宽屏顶部行动栏当前展开的行动类型(选牌变化时收起)
+  // 顶部/底部行动栏当前展开的行动类型(选牌清空回 null 时自动收起;换牌时在 onSelect 同步重置,避免父级 effect 覆盖 MobileActionBar 预选意图)
   const [topAction, setTopAction] = useState<TopActionKind>(null);
-  useEffect(() => setTopAction(null), [selectedCard]);
+  useEffect(() => {
+    if (selectedCard === null) setTopAction(null);
+  }, [selectedCard]);
 
   // 拖拽建造/研发(宽屏):从个人版图栈顶拖出板块,落地图城市=建造,落其他区域=研发
   const [dragTile, setDragTile] = useState<{ ind: IndustryType; x: number; y: number; w: number; h: number } | null>(null);
@@ -653,7 +657,10 @@ function GameBoard({
           selectedCard={selectedCard}
           onSelect={
             myTurn
-              ? (id) => store.selectCard(id === selectedCard ? null : id)
+              ? (id) => {
+                  setTopAction(null);
+                  store.selectCard(id === selectedCard ? null : id);
+                }
               : undefined
           }
           handRaise={handRaise}
@@ -859,22 +866,59 @@ function GameBoard({
                     onClick={() => setInspectSeat(i)}
                   >
                     <span className="mobile-hud-dot" style={{ background: PLAYER_COLORS[i] ?? '#7f8c8d' }} />
-                    {playerName(room ?? undefined, i)}
-                    {i === seat ? '（我）' : ''}
+                    {i === seat ? '我' : playerName(room ?? undefined, i).replace(/（.*?）/, '')}
                   </button>
                 ))}
               </div>
-              <button type="button" className="modal-close" onClick={() => setInspectSeat(null)}>
+              <button type="button" className="modal-close" aria-label="关闭板块" onClick={() => setInspectSeat(null)}>
                 ×
               </button>
             </header>
-            <div className="mobile-sheet-body">
+            <div className="mobile-mat-toolbar" role="tablist" aria-label="板块查看方式">
+              <button
+                type="button"
+                data-testid="sheet-view-fit"
+                className={`mobile-mat-mode${sheetView === 'fit' ? ' active' : ''}`}
+                onClick={() => setSheetView('fit')}
+              >
+                全览版图
+              </button>
+              <button
+                type="button"
+                data-testid="sheet-view-zoom"
+                className={`mobile-mat-mode${sheetView === 'zoom' ? ' active' : ''}`}
+                onClick={() => setSheetView('zoom')}
+              >
+                🔍 放大拖动
+              </button>
+              <button
+                type="button"
+                data-testid="sheet-view-list"
+                className={`mobile-mat-mode${sheetView === 'list' ? ' active' : ''}`}
+                onClick={() => setSheetView('list')}
+              >
+                📋 清晰明细
+              </button>
+              {(() => {
+                const p = state.players[inspectSeat];
+                if (!p) return null;
+                const inc = incomeLevelAt(p.incomeSpace);
+                return (
+                  <span className="mobile-mat-summary">
+                    £{p.money} · 收入{inc >= 0 ? `+${inc}` : inc}(格{p.incomeSpace}) · {p.vp}分
+                  </span>
+                );
+              })()}
+            </div>
+            <div className={`mobile-sheet-body view-${sheetView}`}>
               <PlayerBoard
+                key={`${inspectSeat}-${sheetView}`}
                 reasoning={reasoningFor(inspectSeat)}
                 state={state}
                 seat={inspectSeat}
                 room={room ?? undefined}
                 defaultOpen
+                compact
                 pulse={spotlight?.player === inspectSeat}
                 activeTurn={highlightSeat === inspectSeat}
                 hourglass={inspectSeat === hourglassSeat}
@@ -884,7 +928,7 @@ function GameBoard({
                 eraActions={eraActions[inspectSeat] ?? []}
                 roundNow={roundNow}
                 turnHold={turnHold}
-                stackView={stackView}
+                stackView={sheetView === 'list' ? 'list' : 'mat'}
                 developPicks={inspectSeat === seat ? [...draft.developPicks, ...(draft.bonusDevelop !== null ? [draft.bonusDevelop] : [])] : undefined}
                 buildPicks={inspectSeat === seat && draft.buildPreview !== null ? [draft.buildPreview.industry] : undefined}
               />
@@ -1014,11 +1058,12 @@ function GameBoard({
 
           <footer className="mobile-dock">
             <div className="mobile-action-dock">
-              <TopActionBar
+              <MobileActionBar
                 myTurn={myTurn}
                 waitingFor={playerName(room ?? undefined, turnHold ?? current)}
                 selectedCard={myTurn ? selectedCard : null}
                 hand={hand}
+                legalActions={myTurn ? legalActions : NO_ACTIONS}
                 draft={draft}
                 state={state}
                 turnHold={turnHold}
@@ -1026,6 +1071,8 @@ function GameBoard({
                 canResetTurn={myTurn && state.actionsThisTurn > 0}
                 active={topAction}
                 onActiveChange={setTopAction}
+                onClearCard={() => store.selectCard(null)}
+                onRequestExpandHand={() => setHandExpanded(true)}
                 onConfirm={() => {
                   if (draft.resolved !== null) store.submitAction(draft.resolved);
                 }}
@@ -1069,7 +1116,10 @@ function GameBoard({
                     selectedCard={selectedCard}
                     onSelect={
                       myTurn
-                        ? (id) => store.selectCard(id === selectedCard ? null : id)
+                        ? (id) => {
+                            setTopAction(null);
+                            store.selectCard(id === selectedCard ? null : id);
+                          }
                         : undefined
                     }
                     scoutMode={

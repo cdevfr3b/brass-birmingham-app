@@ -649,7 +649,12 @@ export function PlayerBoard({
                           alt={`${industryName(ind)} Lv${def.level}`}
                         />
                         <span className="stack-tile-count">×{remaining}</span>
-                        <span className="stack-tile-sub">Lv{def.level}</span>
+                        <span className="stack-tile-sub">
+                          L{def.level}·{cost}
+                        </span>
+                        <span className="stack-tile-sub">
+                          翻{def.vp}分+{def.incomeAdvance}收
+                        </span>
                       </span>
                     );
                   })}

@@ -3904,3 +3904,385 @@ input {
   min-height: 44px;
   font-size: 0.9rem;
 }
+
+
+/* ---- 手机/iPad 弹窗层级修复 + 全站窄屏弹窗防裁切 + MobileActionBar ---- */
+
+/* 关键修复 1：所有弹窗遮罩必须高于底部停靠栏（z-index: 20）与悬浮手牌（z-index: 30），
+   防止手机打开「我的板块」时下半截（煤矿/酿酒厂）被底部手牌栏遮住！ */
+.modal-backdrop {
+  z-index: 120;
+}
+
+.hint-backdrop {
+  z-index: 130;
+}
+
+.hint-popup {
+  z-index: 131;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+/* 关键修复 2：窄屏手机取消 .score-modal / .prefs-modal 420px 最小宽度硬限制，彻底消除左右溢出裁切 */
+@media (max-width: 640px) {
+  .score-modal,
+  .prefs-modal,
+  .leave-confirm-modal,
+  .discard-modal,
+  .action-log-modal,
+  .log-modal,
+  .reasoning-modal {
+    min-width: 0 !important;
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    max-height: 88dvh;
+    padding: 12px;
+    box-sizing: border-box;
+  }
+
+  .score-table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    font-size: 0.78rem;
+  }
+
+  .pref-row {
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: space-between;
+  }
+
+  .pref-desc {
+    width: 100%;
+    text-align: left;
+    min-width: 0;
+  }
+
+  .pref-side {
+    min-width: 0;
+    flex: 1 1 auto;
+    font-size: 0.82rem;
+  }
+}
+
+/* 回看界面（ReviewScreen）窄屏堆叠：地图置顶，避免三列挤压 */
+@media (max-width: 900px) {
+  .review-screen .wide-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .review-screen .wide-center {
+    order: -1;
+  }
+}
+
+/* 「我的板块」底部抽屉：全览版图 / 放大拖动 / 清晰明细 三模式 */
+.mobile-player-sheet {
+  min-width: 0 !important;
+  width: 100vw;
+  max-width: 100vw;
+  max-height: 90dvh;
+  padding: 10px 10px calc(14px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
+  border-radius: 16px 16px 0 0;
+  margin: 0;
+}
+
+.mobile-player-sheet .develop-bin {
+  display: none;
+}
+
+.mobile-mat-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #352e23;
+}
+
+.mobile-mat-mode {
+  padding: 5px 10px;
+  min-height: 32px;
+  border-radius: 8px;
+  border: 1px solid #453b2c;
+  background: rgba(20, 23, 29, 0.85);
+  color: #c5bba6;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.mobile-mat-mode.active {
+  border-color: #c9a86a;
+  background: rgba(201, 168, 106, 0.22);
+  color: #f4e1b6;
+  font-weight: 600;
+}
+
+.mobile-mat-summary {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: #dfd4bc;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mobile-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding-top: 6px;
+}
+
+/* 全览版图模式：整张 1400×1133 板块完整缩进一屏宽高内，绝不切边 */
+.mobile-sheet-body.view-fit .player-mat {
+  width: 100%;
+  max-height: 54dvh;
+  height: auto;
+  object-fit: contain;
+  margin: 4px auto 0;
+}
+
+/* 放大拖动模式：版图放大到 640px 宽，允许上下左右顺滑拖动看清每个小字成本 */
+.mobile-sheet-body.view-zoom .board-stack {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mobile-sheet-body.view-zoom .player-mat {
+  width: 640px;
+  max-width: none;
+  height: auto;
+}
+
+/* 清晰明细模式：手机分行排布，显示造价与翻面分，不横向溢出 */
+.mobile-sheet-body.view-list .board-ind {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(74, 63, 44, 0.35);
+}
+
+/* ---- MobileActionBar 专属触控样式 ---- */
+.m-action-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px;
+}
+
+.m-confirm-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(201, 168, 106, 0.24), rgba(145, 112, 55, 0.2));
+  border: 1px solid #d9b571;
+}
+
+.m-confirm-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.m-confirm-title {
+  color: #f6e7c3;
+  font-size: 0.85rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-confirm-sub {
+  color: #cfc3a8;
+  font-size: 0.73rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-confirm-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.m-btn-cancel {
+  min-height: 36px !important;
+  padding: 4px 10px !important;
+  font-size: 0.82rem;
+}
+
+.m-btn-confirm {
+  min-height: 38px;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #e5c27b, #c2994f);
+  color: #17140e;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(201, 168, 106, 0.35);
+}
+
+.m-status-row,
+.m-waiting-row,
+.m-turn-hold-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+}
+
+.m-step-hint,
+.m-waiting-text,
+.m-turn-hold-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.77rem;
+  color: #c8bea9;
+  line-height: 1.35;
+}
+
+.m-step-hint strong {
+  color: #f2dcad;
+}
+
+.m-intent-prompt {
+  color: #f5d68e;
+  font-weight: 600;
+}
+
+.m-inline-link {
+  margin-left: 6px;
+  padding: 1px 7px;
+  min-height: 24px !important;
+  border-radius: 999px;
+  border: 1px solid #594c38;
+  background: rgba(25, 28, 35, 0.85);
+  color: #dfc896;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.m-mini-reset {
+  flex: 0 0 auto;
+  min-height: 28px !important;
+  padding: 2px 8px !important;
+  font-size: 0.74rem;
+}
+
+.m-act-money {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(20, 22, 28, 0.9);
+  border: 1px solid #483d2c;
+  color: #f0d79f;
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.m-blocked-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: rgba(180, 95, 52, 0.2);
+  border: 1px solid rgba(224, 140, 88, 0.45);
+  color: #f2cbb0;
+  font-size: 0.76rem;
+}
+
+.m-blocked-close {
+  border: none;
+  background: transparent;
+  color: #f2cbb0;
+  font-size: 1rem;
+  min-height: 24px !important;
+  padding: 0 4px;
+  cursor: pointer;
+}
+
+.m-act-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.m-act-btn {
+  min-height: 38px !important;
+  padding: 6px 2px;
+  border-radius: 9px;
+  border: 1px solid #5a4c36;
+  background: rgba(24, 27, 34, 0.9);
+  color: #e4dac5;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.m-act-btn.selected {
+  border-color: #eac77d;
+  background: rgba(201, 168, 106, 0.25);
+  color: #fff3d6;
+  box-shadow: 0 0 0 1px rgba(234, 199, 125, 0.45);
+}
+
+.m-act-btn.unavailable {
+  opacity: 0.36;
+}
+
+.m-detail-area {
+  max-height: 25dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.m-detail-row {
+  margin: 4px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+}
+
+.m-detail-row button {
+  min-height: 34px !important;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+}
+
+.m-btn-end {
+  min-height: 38px !important;
+  padding: 6px 14px;
+}
+
+.m-btn-reset {
+  min-height: 38px !important;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+}
