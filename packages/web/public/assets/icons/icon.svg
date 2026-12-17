@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#2b2620"/>
+      <stop offset="100%" stop-color="#14161b"/>
+    </radialGradient>
+    <linearGradient id="brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f0d699"/>
+      <stop offset="50%" stop-color="#c9a86a"/>
+      <stop offset="100%" stop-color="#8c6a32"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="208" fill="none" stroke="url(#brass)" stroke-width="14" opacity="0.9"/>
+  <circle cx="256" cy="256" r="186" fill="none" stroke="url(#brass)" stroke-width="4" stroke-dasharray="14 10" opacity="0.7"/>
+  <g fill="url(#brass)" opacity="0.9">
+    <rect x="244" y="26" width="24" height="32" rx="4"/>
+    <rect x="244" y="454" width="24" height="32" rx="4"/>
+    <rect x="26" y="244" width="32" height="24" rx="4"/>
+    <rect x="454" y="244" width="32" height="24" rx="4"/>
+    <rect x="244" y="26" width="24" height="32" rx="4" transform="rotate(45 256 256)"/>
+    <rect x="244" y="454" width="24" height="32" rx="4" transform="rotate(45 256 256)"/>
+    <rect x="26" y="244" width="32" height="24" rx="4" transform="rotate(45 256 256)"/>
+    <rect x="454" y="244" width="32" height="24" rx="4" transform="rotate(45 256 256)"/>
+  </g>
+  <text x="256" y="282" text-anchor="middle" font-family="Georgia, serif" font-weight="700" font-size="210" fill="url(#brass)">B</text>
+  <text x="256" y="356" text-anchor="middle" font-family="Georgia, serif" font-weight="700" font-size="44" letter-spacing="10" fill="#e6cf9b">BRASS</text>
+</svg>

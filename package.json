@@ -1,0 +1,14 @@
+{
+  "name": "brass-birmingham",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "build:web": "npm run build -w @brass/web",
+    "build:server": "npm run build -w @brass/server",
+    "build": "npm run build:web && npm run build:server",
+    "start": "npm run start -w @brass/server",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm test --workspaces --if-present"
+  },
+  "devDependencies": { "typescript": "^5.5.0" }
+}

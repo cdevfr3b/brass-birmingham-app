@@ -1,0 +1,26 @@
+{
+  "name": "Brass: Birmingham（伯明翰）",
+  "short_name": "伯明翰",
+  "description": "《伯明翰》桌游离线人机对战与跨网联机版，内置高强度本地 AI，支持断网畅玩。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1a1d23",
+  "theme_color": "#1a1d23",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

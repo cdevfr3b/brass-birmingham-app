@@ -1,0 +1,35 @@
+{
+  "name": "@brass/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "node scripts/build-server.mjs",
+    "dev": "vite-node src/main.ts",
+    "start": "node scripts/start-server.mjs",
+    "start:vite": "vite-node src/main.ts",
+    "test": "vitest run --coverage",
+    "typecheck": "tsc --noEmit",
+    "drive": "vite-node scripts/drive-to-target.ts"
+  },
+  "dependencies": {
+    "@brass/engine": "0.1.0",
+    "@brass/llm": "0.1.0",
+    "@brass/protocol": "0.1.0",
+    "better-sqlite3": "12.9.0",
+    "drizzle-orm": "^0.44.4",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.1.2",
+    "@types/ws": "^8.18.1",
+    "@vitest/coverage-v8": "^2.0.0",
+    "typescript": "^5.5.0",
+    "vite-node": "^2.0.0",
+    "vitest": "^2.0.0"
+  }
+}
