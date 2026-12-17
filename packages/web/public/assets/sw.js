@@ -1,13 +1,17 @@
 /**
- * Brass: Birmingham PWA Service Worker（零外部依赖，支持 iPad / iPhone 完整离线运行）。
+ * Brass: Birmingham PWA Service Worker（零外部依赖，针对离线与内地弱网/阻断环境优化）。
  *
- * 缓存策略：
- * - install：读取构建生成的 precache-manifest.json，立即预缓存核心应用壳（HTML/JS/CSS/字体/图标），秒级完成安装；
- * - activate：清理旧版本缓存并后台分批预缓存全部棋盘/卡牌/板块素材（~29MB），向页面广播缓存进度；
- * - fetch：导航请求网络优先 + 离线秒回 index.html；同源静态与图片资源缓存优先 + 动态回填；/ws 永不拦截。
+ * 缓存策略（关键：绝不在主屏幕启动时阻塞等 GitHub Pages 响应！）：
+ * - install：读取 precache-manifest.json，预缓存核心应用壳（HTML/JS/CSS/字体/图标），秒级完成；
+ * - activate：清理旧版缓存并后台分批预缓存全部棋盘/卡牌/板块素材（~29MB），向页面广播进度；
+ * - fetch（导航）：**缓存优先 + 后台静默更新**——只要已缓存，哪怕在内地连着 5G/酒店 Wi-Fi
+ *   且 github.io 丢包卡死，点主屏幕图标也能 <50ms 秒开，绝不白屏等待超时；
+ * - fetch（静态与素材）：缓存优先 + 动态回填；/ws 永不拦截；
+ * - loadManifest：带 3.5 秒超时保护，内地连不上 github.io 时直接读取本地缓存并回报「已就绪」。
  */
 const CACHE_PREFIX = 'brass-pwa-';
 const FALLBACK_CACHE = `${CACHE_PREFIX}v1`;
+const NETWORK_TIMEOUT_MS = 3500;
 
 let currentCacheName = FALLBACK_CACHE;
 let precacheRunning = false;
@@ -15,9 +19,19 @@ let precacheState = 'idle'; // 'idle' | 'caching' | 'ready' | 'error'
 let precacheDone = 0;
 let precacheTotal = 0;
 
+async function fetchWithTimeout(input, init = {}, timeoutMs = NETWORK_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function loadManifest() {
   try {
-    const res = await fetch('./precache-manifest.json', { cache: 'no-store' });
+    const res = await fetchWithTimeout('./precache-manifest.json', { cache: 'no-store' });
     if (!res.ok) return null;
     const data = await res.json();
     if (!data || typeof data.version !== 'string') return null;
@@ -25,6 +39,15 @@ async function loadManifest() {
   } catch {
     return null;
   }
+}
+
+async function inspectExistingCache() {
+  const keys = await caches.keys();
+  const own = keys.find((k) => k.startsWith(CACHE_PREFIX));
+  if (!own) return { cacheName: null, count: 0 };
+  const cache = await caches.open(own);
+  const reqs = await cache.keys();
+  return { cacheName: own, count: reqs.length };
 }
 
 async function broadcastStatus() {
@@ -46,20 +69,28 @@ async function runFullPrecache() {
     return;
   }
   precacheRunning = true;
-  precacheState = 'caching';
   try {
+    // 先查本地已有缓存：在内地连不上 github.io 时也能第一时间回报本地已就绪
+    const existing = await inspectExistingCache();
+    if (existing.cacheName && existing.count >= 250) {
+      currentCacheName = existing.cacheName;
+      precacheDone = existing.count;
+      precacheTotal = existing.count;
+      precacheState = 'ready';
+      await broadcastStatus();
+    } else {
+      precacheState = 'caching';
+      await broadcastStatus();
+    }
+
     const manifest = await loadManifest();
     if (!manifest) {
-      // 离线打开且尚未拉到 manifest：检查现有缓存是否已存在
-      const keys = await caches.keys();
-      const own = keys.find((k) => k.startsWith(CACHE_PREFIX));
-      if (own) {
-        currentCacheName = own;
-        const cache = await caches.open(own);
-        const cachedReqs = await cache.keys();
-        precacheDone = cachedReqs.length;
-        precacheTotal = cachedReqs.length;
-        precacheState = cachedReqs.length > 0 ? 'ready' : 'idle';
+      // 网络离线或 github.io 超时：沿用本地缓存状态，绝不覆盖成错误
+      if (existing.cacheName && existing.count > 0) {
+        currentCacheName = existing.cacheName;
+        precacheDone = existing.count;
+        precacheTotal = existing.count;
+        precacheState = existing.count >= 250 ? 'ready' : 'idle';
       } else {
         precacheState = 'idle';
       }
@@ -73,7 +104,7 @@ async function runFullPrecache() {
     precacheTotal = allUrls.length;
     precacheDone = 0;
 
-    // 先统计已命中缓存的条目，避免重复下载
+    // 统计已命中缓存的条目，避免重复下载
     const missing = [];
     for (const u of allUrls) {
       const url = new URL(u, self.registration.scope).toString();
@@ -81,13 +112,15 @@ async function runFullPrecache() {
       if (hit) precacheDone += 1;
       else missing.push(url);
     }
-    await broadcastStatus();
 
     if (missing.length === 0) {
       precacheState = 'ready';
       await broadcastStatus();
       return;
     }
+
+    precacheState = 'caching';
+    await broadcastStatus();
 
     // 6 并发分批拉取，防止 iOS Safari 同时并发过多请求丢连接
     const BATCH = 6;
@@ -97,7 +130,7 @@ async function runFullPrecache() {
       await Promise.all(
         slice.map(async (url) => {
           try {
-            const resp = await fetch(url, { cache: 'reload' });
+            const resp = await fetchWithTimeout(url, { cache: 'reload' }, 15000);
             if (resp.ok) {
               await cache.put(url, resp);
               precacheDone += 1;
@@ -115,7 +148,7 @@ async function runFullPrecache() {
     precacheState = failed === 0 ? 'ready' : 'error';
     await broadcastStatus();
   } catch {
-    precacheState = 'error';
+    if (precacheState !== 'ready') precacheState = 'error';
     await broadcastStatus();
   } finally {
     precacheRunning = false;
@@ -132,7 +165,7 @@ self.addEventListener('install', (event) => {
         const coreUrls = (manifest.core || []).map((u) => new URL(u, self.registration.scope).toString());
         await Promise.allSettled(
           coreUrls.map(async (url) => {
-            const resp = await fetch(url, { cache: 'reload' });
+            const resp = await fetchWithTimeout(url, { cache: 'reload' }, 15000);
             if (resp.ok) await cache.put(url, resp);
           }),
         );
@@ -151,6 +184,9 @@ self.addEventListener('activate', (event) => {
       const manifest = await loadManifest();
       if (manifest) {
         currentCacheName = `${CACHE_PREFIX}${manifest.version}`;
+      } else {
+        const existing = await inspectExistingCache();
+        if (existing.cacheName) currentCacheName = existing.cacheName;
       }
       const keys = await caches.keys();
       await Promise.all(
@@ -159,7 +195,6 @@ self.addEventListener('activate', (event) => {
           .map((k) => caches.delete(k)),
       );
       await self.clients.claim();
-      // 后台自动预缓存全部棋盘与卡牌素材（不阻塞 activate）
       void runFullPrecache();
     })(),
   );
@@ -187,22 +222,43 @@ self.addEventListener('fetch', (event) => {
   // 永不拦截 WebSocket 升级端点或 precache-manifest 查询
   if (url.pathname.endsWith('/ws') || url.pathname.endsWith('/precache-manifest.json')) return;
 
+  // 导航请求：缓存优先（内地网络开着 5G/Wi-Fi 但 github.io 丢包卡死时也能 <50ms 秒开！）
+  // 若有网则后台静默拉新回填，下次打开自动用新版。
   if (req.mode === 'navigate') {
     event.respondWith(
       (async () => {
+        const indexUrl = new URL('./index.html', self.registration.scope).toString();
+        const cached =
+          (await caches.match(req, { ignoreSearch: true })) ||
+          (await caches.match(indexUrl)) ||
+          (await caches.match(new URL('./', self.registration.scope).toString()));
+
+        if (cached) {
+          // 后台静默尝试刷新（带短超时，绝不阻塞当前启动）
+          event.waitUntil(
+            (async () => {
+              try {
+                const fresh = await fetchWithTimeout(indexUrl, { cache: 'no-cache' });
+                if (fresh.ok) {
+                  const cache = await caches.open(currentCacheName);
+                  await cache.put(indexUrl, fresh);
+                }
+              } catch {
+                // 内地连不上或离线时静默忽略
+              }
+            })(),
+          );
+          return cached;
+        }
+
         try {
           const fresh = await fetch(req);
           if (fresh.ok) {
             const cache = await caches.open(currentCacheName);
-            void cache.put(new URL('./index.html', self.registration.scope).toString(), fresh.clone());
+            void cache.put(indexUrl, fresh.clone());
           }
           return fresh;
         } catch {
-          const cached =
-            (await caches.match(req, { ignoreSearch: true })) ||
-            (await caches.match(new URL('./index.html', self.registration.scope).toString())) ||
-            (await caches.match(new URL('./', self.registration.scope).toString()));
-          if (cached) return cached;
           return new Response('Offline', { status: 503, statusText: 'Offline' });
         }
       })(),
@@ -210,6 +266,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // 静态代码与棋盘/卡牌图片：严格缓存优先
   event.respondWith(
     (async () => {
       const cached = await caches.match(req, { ignoreSearch: true });
