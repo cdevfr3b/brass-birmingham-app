@@ -1,6 +1,6 @@
 {
   // Cloudflare Workers 免费层 + SQLite Durable Objects（免信用卡，100k req/日，5GB SQLite）
-  "name": "brass-birmingham-server",
+  "name": "brass-birmingham-app",
   "main": "cf-worker/src/index.ts",
   "compatibility_date": "2025-12-01",
   "tsconfig": "cf-worker/tsconfig.json",
