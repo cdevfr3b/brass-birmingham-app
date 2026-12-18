@@ -170,8 +170,34 @@ function OfflinePwaCard({ pwa }: { pwa: PwaStatus }): ReactElement {
         <div className="pwa-status-text">
           <span className={`pwa-dot ${tone}`} aria-hidden="true" />
           <span>{statusText}</span>
+          {pwa.appVersion !== null ? (
+            <span className="pwa-version-badge" data-testid="pwa-version-badge" title="当前应用版本">
+              v{pwa.appVersion.slice(0, 7)}
+            </span>
+          ) : null}
         </div>
         <div className="pwa-banner-actions">
+          {pwa.cacheState !== 'unsupported' && pwa.online ? (
+            <button
+              type="button"
+              className="btn-ghost pwa-btn"
+              data-testid="pwa-check-update"
+              disabled={pwa.checkingUpdate}
+              onClick={() => void pwa.checkForUpdate()}
+            >
+              {pwa.checkingUpdate ? '检查中…' : '检查更新'}
+            </button>
+          ) : null}
+          {pwa.updateReady ? (
+            <button
+              type="button"
+              className="pwa-update-apply pwa-btn"
+              data-testid="pwa-lobby-apply"
+              onClick={pwa.applyUpdate}
+            >
+              立即更新
+            </button>
+          ) : null}
           {pwa.cacheState !== 'unsupported' && pwa.cacheState !== 'ready' && pwa.online ? (
             <button
               type="button"
@@ -199,6 +225,9 @@ function OfflinePwaCard({ pwa }: { pwa: PwaStatus }): ReactElement {
         <div className="pwa-progress-track" aria-hidden="true">
           <div className="pwa-progress-fill" style={{ width: `${pct}%` }} />
         </div>
+      ) : null}
+      {pwa.updateHint !== null ? (
+        <p className="pwa-update-hint" data-testid="pwa-update-hint">{pwa.updateHint}</p>
       ) : null}
       {showGuide ? (
         <div className="pwa-guide" data-testid="pwa-guide">

@@ -34,9 +34,12 @@ import { ScoreModal, useScoreHistory } from './ScoreTable';
 import { SPOTLIGHT_DURATION_MS, spotlightOf } from './spotlight';
 import type { GameStore, GameStoreState, LogEntry } from './store';
 import { useGameStore } from './store';
+import type { PwaStatus } from '../offline/pwa';
 
 interface GameBoardProps {
   store: GameStore;
+  /** 可选：PWA 版本/检更状态；不传时保持原有渲染，不破坏既有单测。 */
+  pwaStatus?: PwaStatus | undefined;
   state: FilteredState;
   seat: PlayerIndex;
   legalActions: Action[];
@@ -104,6 +107,7 @@ function CardFlight({
 
 function GameBoard({
   store,
+  pwaStatus,
   state,
   seat,
   legalActions,
@@ -1011,6 +1015,37 @@ function GameBoard({
               <button type="button" className="leave-confirm-danger" onClick={() => { setMobileMenuOpen(false); setLeaveConfirmOpen(true); }}>
                 离开对局
               </button>
+              {pwaStatus !== undefined ? (
+                <div className="mobile-menu-pwa" data-testid="mobile-menu-pwa">
+                  <span className="pwa-version-badge" title="当前应用版本">
+                    {pwaStatus.appVersion !== null ? `v${pwaStatus.appVersion.slice(0, 7)}` : '版本未知'}
+                  </span>
+                  {pwaStatus.cacheState !== 'unsupported' && pwaStatus.online ? (
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      data-testid="pwa-check-update"
+                      disabled={pwaStatus.checkingUpdate}
+                      onClick={() => void pwaStatus.checkForUpdate()}
+                    >
+                      {pwaStatus.checkingUpdate ? '检查中…' : '检查更新'}
+                    </button>
+                  ) : null}
+                  {pwaStatus.updateReady ? (
+                    <button
+                      type="button"
+                      className="pwa-update-apply"
+                      data-testid="mobile-menu-apply"
+                      onClick={pwaStatus.applyUpdate}
+                    >
+                      立即更新
+                    </button>
+                  ) : null}
+                  {pwaStatus.updateHint !== null ? (
+                    <span className="pwa-update-hint">{pwaStatus.updateHint}</span>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           </section>
         </div>
@@ -1296,7 +1331,13 @@ function GameBoard({
   );
 }
 
-export function GameScreen({ store }: { store: GameStore }): ReactElement {
+export function GameScreen({
+  store,
+  pwaStatus,
+}: {
+  store: GameStore;
+  pwaStatus?: PwaStatus | undefined;
+}): ReactElement {
   const s = useGameStore(store);
   if (s.snapshot === null || s.seat === null) {
     return (
@@ -1308,6 +1349,7 @@ export function GameScreen({ store }: { store: GameStore }): ReactElement {
   return (
     <GameBoard
       store={store}
+      pwaStatus={pwaStatus}
       state={s.snapshot}
       seat={s.seat}
       legalActions={s.legalActions}

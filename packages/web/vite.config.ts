@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { injectVersionMeta, stampSwVersion } from './src/offline/buildStamp';
 
 /**
  * 构建期生成 dist/precache-manifest.json（供 Service Worker 离线预缓存核心代码与全部棋盘/卡牌素材）。
@@ -61,6 +62,16 @@ function brassOfflineManifestPlugin(): Plugin {
         JSON.stringify({ version, core, assets }, null, 2),
         'utf-8',
       );
+
+      // 1) 把版本戳写进 sw.js —— 断言替换确实发生，确保核心构建产物一变，sw.js 字节就变。
+      const swPath = join(distPath, 'sw.js');
+      const swSource = readFileSync(swPath, 'utf-8');
+      writeFileSync(swPath, stampSwVersion(swSource, version), 'utf-8');
+
+      // 2) 把版本写进 index.html <head>，供前端读取当前版本并与 SW 上报的最新版比对。
+      const indexPath = join(distPath, 'index.html');
+      const html = readFileSync(indexPath, 'utf-8');
+      writeFileSync(indexPath, injectVersionMeta(html, version), 'utf-8');
     },
   };
 }

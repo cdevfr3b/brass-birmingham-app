@@ -4375,3 +4375,107 @@ input {
   font-size: 0.76rem;
   max-height: 22dvh;
 }
+
+/* ── PWA 版本 / 更新提示（全局横幅 + 大厅卡片 + 对局菜单） ───────────── */
+
+.pwa-update-banner {
+  position: fixed;
+  z-index: 4000;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(94vw, 720px);
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(26, 29, 35, 0.96);
+  border: 1px solid rgba(240, 214, 153, 0.55);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
+  color: #f3e3bd;
+  font-size: 0.84rem;
+  line-height: 1.4;
+  pointer-events: auto;
+}
+
+.pwa-update-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pwa-update-apply {
+  flex: 0 0 auto;
+  border: 1px solid #f0d699;
+  border-radius: 8px;
+  padding: 6px 14px;
+  background: linear-gradient(180deg, #d4ae63, #b5893d);
+  color: #1a1d23;
+  font-weight: 700;
+  font-size: 0.84rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pwa-update-close {
+  flex: 0 0 auto;
+  border: none;
+  background: transparent;
+  color: #d9b571;
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.pwa-version-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: #d9b571;
+  background: rgba(240, 214, 153, 0.1);
+  border: 1px solid rgba(201, 168, 106, 0.35);
+  white-space: nowrap;
+}
+
+.pwa-update-hint {
+  margin: 8px 0 0;
+  font-size: 0.82rem;
+  color: #c8bfa9;
+  line-height: 1.5;
+}
+
+.mobile-menu-pwa {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #352f25;
+}
+
+.mobile-menu-pwa .pwa-update-hint {
+  flex: 1 1 100%;
+}
+
+@media (max-width: 600px) {
+  .pwa-update-banner {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 9px 12px;
+  }
+  .pwa-update-banner .pwa-update-text {
+    flex: 1 1 100%;
+    font-size: 0.82rem;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .pwa-update-banner {
+    top: calc(env(safe-area-inset-top, 0px) + 4px);
+    padding: 6px 12px;
+  }
+}

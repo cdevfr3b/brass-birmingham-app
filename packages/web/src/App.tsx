@@ -16,7 +16,7 @@ import { ReviewScreen } from './game/ReviewScreen';
 import { GameClient, GameStore, TOKEN_KEY_PREFIX, useGameStore } from './game/store';
 import { Lobby, RoomView, type PlayMode } from './lobby/Lobby';
 import { LocalGameSocket } from './offline/localTransport';
-import { usePwaStatus } from './offline/pwa';
+import { usePwaStatus, type PwaStatus } from './offline/pwa';
 
 const PLAY_MODE_KEY = 'brass:play-mode';
 const SERVER_URL_KEY = 'brass:server-url';
@@ -79,6 +79,34 @@ function createStoreForMode(mode: PlayMode, serverUrl: string): GameStore {
   return store;
 }
 
+/** 全局非阻塞更新横幅：覆盖大厅/房间/对局画面；本次会话关闭后不再打扰。 */
+function PwaUpdateBanner({ pwa }: { pwa: PwaStatus }): ReactElement | null {
+  const [dismissed, setDismissed] = useState(false);
+  if (!pwa.updateReady || dismissed) return null;
+  const versionText = pwa.latestVersion !== null ? `（v${pwa.latestVersion.slice(0, 7)}）` : '';
+  return (
+    <div className="pwa-update-banner" role="status" data-testid="pwa-update-banner">
+      <span className="pwa-update-text">发现新版本{versionText} · 对局进度自动保留</span>
+      <button
+        type="button"
+        className="pwa-update-apply"
+        data-testid="pwa-update-apply"
+        onClick={pwa.applyUpdate}
+      >
+        立即更新
+      </button>
+      <button
+        type="button"
+        className="pwa-update-close"
+        aria-label="关闭更新提示"
+        onClick={() => setDismissed(true)}
+      >
+        ×
+      </button>
+    </div>
+  );
+}
+
 function TakenOverScreen({ store }: { store: GameStore }): ReactElement {
   return (
     <main className="app taken-over-screen">
@@ -136,29 +164,34 @@ export function App({ store: injected }: { store?: GameStore } = {}): ReactEleme
 
   const s = useGameStore(store);
 
+  let content: ReactElement;
   if (s.takenOver) {
-    return <TakenOverScreen store={store} />;
+    content = <TakenOverScreen store={store} />;
+  } else if (s.review !== null) {
+    content = <ReviewScreen store={store} />;
+  } else if (s.snapshot !== null && s.seat !== null) {
+    content = <GameScreen store={store} pwaStatus={pwaStatus} />;
+  } else if (s.room !== null) {
+    content = <RoomView store={store} />;
+  } else if (injected !== undefined) {
+    content = <Lobby store={store} />;
+  } else {
+    content = (
+      <Lobby
+        store={store}
+        mode={mode}
+        onModeChange={handleModeChange}
+        serverUrl={serverUrl}
+        onServerUrlChange={handleServerUrlChange}
+        pwaStatus={pwaStatus}
+      />
+    );
   }
-  if (s.review !== null) {
-    return <ReviewScreen store={store} />;
-  }
-  if (s.snapshot !== null && s.seat !== null) {
-    return <GameScreen store={store} />;
-  }
-  if (s.room !== null) {
-    return <RoomView store={store} />;
-  }
-  if (injected !== undefined) {
-    return <Lobby store={store} />;
-  }
+
   return (
-    <Lobby
-      store={store}
-      mode={mode}
-      onModeChange={handleModeChange}
-      serverUrl={serverUrl}
-      onServerUrlChange={handleServerUrlChange}
-      pwaStatus={pwaStatus}
-    />
+    <>
+      <PwaUpdateBanner pwa={pwaStatus} />
+      {content}
+    </>
   );
 }
