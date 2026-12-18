@@ -1137,6 +1137,21 @@ body {
   }
 }
 
+/* 建造槽高亮:底色极淡通透(fill-opacity=0.08),只让亮黄描边脉冲呼吸,
+   底图印刷单/双图标始终清晰可见,不会被黄色实心铺底洗淡 */
+.board-slot-hl {
+  animation: board-slot-hl-pulse 0.95s ease-in-out infinite alternate;
+}
+
+@keyframes board-slot-hl-pulse {
+  from {
+    stroke-opacity: 0.55;
+  }
+  to {
+    stroke-opacity: 1;
+  }
+}
+
 /* 官方式顺位轨：圆形角色头像横排 + 本轮花费钱币堆（不遮版图，无面板底色） */
 .turn-order-bar.overlay {
   position: absolute;
@@ -4285,4 +4300,78 @@ input {
   min-height: 38px !important;
   padding: 6px 10px;
   font-size: 0.8rem;
+}
+
+/* ---- 误点非法槽位的规则原因气泡（board-rule-toast） ----
+   固定在顶部状态条之下,非阻塞(容器不吃指针),自动定时消失;
+   手机端避开顶部 HUD 与底部行动/手牌栏,不遮棋盘核心区域。 */
+.board-rule-toast {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top, 0px));
+  left: 50%;
+  /* 居中兜底:prefers-reduced-motion / 动画禁用时动画不跑,靠静态 transform 保持居中 */
+  transform: translateX(-50%);
+  z-index: 150;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: min(92vw, 660px);
+  max-height: 30dvh;
+  overflow-y: auto;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(28, 24, 18, 0.95);
+  border: 1px solid #d9b571;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  color: #f6e7c3;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  pointer-events: none;
+  animation: board-rule-toast-life 4.2s ease-in forwards;
+}
+
+.board-rule-toast-icon {
+  flex: 0 0 auto;
+  color: #f0c964;
+  font-size: 0.95rem;
+}
+
+.board-rule-toast-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.board-rule-toast-close {
+  flex: 0 0 auto;
+  border: none;
+  background: transparent;
+  color: #d9b571;
+  font-size: 1.05rem;
+  line-height: 1;
+  padding: 0 2px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+@keyframes board-rule-toast-life {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  8%,
+  84% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0.9;
+    transform: translate(-50%, 0);
+  }
+}
+
+.game-screen.mobile .board-rule-toast {
+  top: calc(env(safe-area-inset-top, 0px) + 46px);
+  width: min(94vw, 660px);
+  font-size: 0.76rem;
+  max-height: 22dvh;
 }

@@ -117,10 +117,46 @@ export function targetsFor(
 }
 
 /**
+ * 严格落点判断（官方「单图标槽优先」，规则书 p.9）：该空槽是否真能落入
+ * `industry` 板块。用于**高亮展示与自动预览**，绝不放宽：
+ * - 槽印刷图标须包含该产业且仍为空；
+ * - 同城仍有该产业的空单图标槽时，双图标槽不得落入（也不得高亮）；
+ * - 运河时代同城已有己方板块时不得新增空槽（每城限 1 块）。
+ * 带城市级回退的 placeableBuildsAt 只保留给点击容错，不用于高亮。
+ */
+export function canLandBuildAt(
+  state: FilteredState,
+  seat: PlayerIndex,
+  location: LocationId,
+  slotIndex: number,
+  industry: IndustryType,
+): boolean {
+  const slotDefs = LOCATIONS[location]?.slots;
+  const placed = state.board.slots[location];
+  if (!slotDefs || !placed) return false;
+  const slot = slotDefs[slotIndex];
+  if (slot === undefined || !slot.industries.includes(industry)) return false;
+  if (placed[slotIndex] !== null && placed[slotIndex] !== undefined) return false;
+  // 运河时代每城限 1 块:同城已有己方板块时只能改建,不能落空槽
+  if (state.era === 'canal' && placed.some((t) => t !== null && t.player === seat)) return false;
+  // 单图标槽优先:同城仍有该产业的空单图标槽 → 双图标槽不可落
+  if (slot.industries.length === 2) {
+    const singleIconEmpty = slotDefs.some(
+      (sd, i) =>
+        sd.industries.length === 1 && sd.industries.includes(industry) && placed[i] === null,
+    );
+    if (singleIconEmpty) return false;
+  }
+  return true;
+}
+
+/**
  * build 目标展开到槽位：城市内印刷产业命中且**仍为空**的槽位——但仅当引擎规范化
  * 落点（resolveBuildSlot）也是空槽放置时。若规范化落点是改建（己方/对手已占槽，
  * 如运河时代同城已有己方板块时唯一合法解是改建自己的低级板块），空槽一律不高亮，
  * 改建目标由 overbuildSlotTargets 单独圈出。
+ * 每个候选槽再经 canLandBuildAt 严格过滤（单图标槽优先），避免同城空单图标槽
+ * 存在时误高亮双图标槽。
  * （engine 保证 (location, industry) 对全合法，具体槽位由 engine 定；此处只做高亮。）
  */
 export function buildSlotTargets(
@@ -143,14 +179,13 @@ export function buildSlotTargets(
       if (placed[resolved.slotIndex] !== null && placed[resolved.slotIndex] !== undefined) {
         continue;
       }
-      def.slots.forEach((slot, slotIndex) => {
-        if (placed[slotIndex] !== null && placed[slotIndex] !== undefined) return;
-        if (!slot.industries.includes(ind)) return;
+      for (let slotIndex = 0; slotIndex < def.slots.length; slotIndex += 1) {
+        if (!canLandBuildAt(state, seat, location, slotIndex, ind)) continue;
         const key = `${location}:${slotIndex}`;
-        if (seen.has(key)) return;
+        if (seen.has(key)) continue;
         seen.add(key);
         out.push({ location, slotIndex });
-      });
+      }
     }
   }
   return out;

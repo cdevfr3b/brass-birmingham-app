@@ -9,7 +9,7 @@
  * 3. 当前卡牌下某行动不可用时显著半透明置灰，点击会给出清晰的中文规则原因提示；
  * 4. 任何行动一旦选好（draft.resolved !== null），顶部固定弹出醒目的全宽金色「确认行动」横幅。
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import type { Action, Card, PlayerIndex } from '@brass/engine';
 import type { FilteredState } from '@brass/protocol';
@@ -86,6 +86,36 @@ export function MobileActionBar({
   useEffect(() => {
     setSettledCard(selectedCard);
   }, [selectedCard]);
+
+  /**
+   * 手机端一键自动预览落子:选定「建造 → 某产业」后,若全图**仅有唯一一个**
+   * 合法落点槽位(draft.highlights.slots 已经严格单图标槽优先过滤),直接经
+   * clickSlot 暂存该建造 → buildPreview 自动把板块盖到该槽 + 顶部金色 ✓ 确认 条,
+   * 免去在小屏上再费力点一次小槽位。
+   * 仅在尚无 resolved 时触发;用 key 去重避免 effect 反复触发死循环。
+   * 取消预览/改选产业/改选手牌/撤回时 buildIndustry 或 resolved 变化会重置
+   * 触发标记,状态不残留。
+   */
+  const autoPreviewKey = useRef<string | null>(null);
+  const slotsKey = (draft.highlights.slots ?? [])
+    .map((s) => `${s.location}:${s.slotIndex}`)
+    .join(',');
+  const overbuildCount = (draft.highlights.overbuildSlots ?? []).length;
+  useEffect(() => {
+    if (!myTurn || active !== 'build' || draft.buildIndustry === null || draft.resolved !== null) {
+      autoPreviewKey.current = null;
+      return;
+    }
+    const slots = draft.highlights.slots ?? [];
+    // 仅有 1 个空槽还不够:若同时存在可改建目标,自动落空槽会跳过玩家的改建选择,
+    // 此时交给玩家自行点选,绝不一键预览。
+    if (slots.length !== 1 || overbuildCount > 0) return;
+    const key = `${selectedCard ?? ''}:${draft.buildIndustry}:${slotsKey}:ob${overbuildCount}`;
+    if (autoPreviewKey.current === key) return;
+    autoPreviewKey.current = key;
+    draft.clickSlot(slots[0]!.location, slots[0]!.slotIndex);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myTurn, active, draft.buildIndustry, draft.resolved, selectedCard, slotsKey, overbuildCount]);
 
   // 每次回合状态或选牌变化时，清掉过期的阻塞提示
   useEffect(() => {

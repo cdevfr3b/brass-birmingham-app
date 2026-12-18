@@ -28,7 +28,8 @@ import { PrefsModal } from './PrefsModal';
 import type { HandRaiseMode, StackViewMode } from './PrefsModal';
 import type { TopActionKind } from './TopActionBar';
 import { cardFromId, describeAction, cardName } from './display';
-import { buildabilityFor, reconstructEraLog, resolveBuildSlot } from './interactions';
+import { buildabilityFor, placeableBuildsAt, reconstructEraLog, resolveBuildSlot, sellCandidatesAt } from './interactions';
+import { SLOT_RULE_TOAST_MS, explainSlotRule } from './slotRuleExplain';
 import { ScoreModal, useScoreHistory } from './ScoreTable';
 import { SPOTLIGHT_DURATION_MS, spotlightOf } from './spotlight';
 import type { GameStore, GameStoreState, LogEntry } from './store';
@@ -458,6 +459,18 @@ function GameBoard({
   const [logStyle, setLogStyle] = useState<'split' | 'grouped'>(
     () => (storage?.getItem('brass-log-style') === 'grouped' ? 'grouped' : 'split'),
   );
+  // 误点非法槽位的规则原因气泡(非阻塞、自动消失);n 递增使再次点击刷新内容与计时器
+  const [ruleToast, setRuleToast] = useState<{ text: string; n: number } | null>(null);
+  useEffect(() => {
+    if (ruleToast === null) return;
+    const timer = setTimeout(() => setRuleToast(null), SLOT_RULE_TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [ruleToast]);
+  // 换牌 / 回合切换时清掉过期气泡
+  useEffect(() => {
+    setRuleToast(null);
+  }, [selectedCard, myTurn, turnHold]);
+
   // 顶部/底部行动栏当前展开的行动类型(选牌清空回 null 时自动收起;换牌时在 onSelect 同步重置,避免父级 effect 覆盖 MobileActionBar 预选意图)
   const [topAction, setTopAction] = useState<TopActionKind>(null);
   useEffect(() => {
@@ -526,6 +539,40 @@ function GameBoard({
       draft.candidates.some((a) => a.type === 'sell')
     ) {
       setTopAction('sell'); // 视同按下出售,第一组板块即为该建筑(后续点贸易商)
+    }
+    // 误点非法槽位/地点(如农场酒厂):给出中文规则原因气泡,不阻塞原本的点击解析
+    if (myTurn) {
+      const clickable = new Set<string>(
+        [
+          ...(draft.highlights.slots ?? []),
+          ...(draft.highlights.overbuildSlots ?? []),
+          ...(draft.highlights.resourceSources ?? []),
+        ].map((s) => `${s.location}:${s.slotIndex}`),
+      );
+      // 按 buildIndustry 过滤：选定产业后误点同城其它产业槽或可卖板块,
+      // 原判定会误判可操作(静默无反应),这里收窄到与当前产业/出售意图一致。
+      const matchingBuilds = placeableBuildsAt(state, seat, draft.candidates, loc, si).filter(
+        (a) => draft.buildIndustry === null || a.industry === draft.buildIndustry,
+      );
+      const canSellHere =
+        draft.buildIndustry === null && sellCandidatesAt(draft.candidates, loc, si).length > 0;
+      const canAct =
+        clickable.has(`${loc}:${si}`) ||
+        matchingBuilds.length > 0 ||
+        canSellHere ||
+        draft.networkBeerOptions.some((o) => o.location === loc && o.slotIndex === si);
+      if (!canAct) {
+        const text = explainSlotRule({
+          state,
+          seat,
+          legalActions: myTurn ? legalActions : NO_ACTIONS,
+          selectedCard,
+          buildIndustry: draft.buildIndustry,
+          location: loc,
+          slotIndex: si,
+        });
+        if (text !== null) setRuleToast((prev) => ({ text, n: (prev?.n ?? 0) + 1 }));
+      }
     }
     draft.clickSlot(loc, si);
   };
@@ -1230,6 +1277,21 @@ function GameBoard({
         </>
       )}
       {layoutWide || touchLayout ? null : <LogPanel log={displayLog} room={room ?? undefined} />}
+      {/* 误点非法槽位的规则原因气泡:非阻塞、自动消失、再点刷新内容与计时器 */}
+      {ruleToast !== null ? (
+        <div className="board-rule-toast" data-testid="board-rule-toast" role="status" key={ruleToast.n}>
+          <span className="board-rule-toast-icon" aria-hidden="true">⚠</span>
+          <span className="board-rule-toast-text">{ruleToast.text}</span>
+          <button
+            type="button"
+            className="board-rule-toast-close"
+            aria-label="关闭规则提示"
+            onClick={() => setRuleToast(null)}
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -527,6 +527,8 @@ export function BoardSvg({ state, highlights, spotlight, highlightSeat, thinking
                       </g>
                     ) : null}
                     {hl && !tile ? (
+                      /* 极淡通透底色(只降低 fill 不透明度),不糊掉印刷双图标;
+                         高对比亮黄描边 + CSS 描边脉冲,小屏仍清晰可辨 */
                       <rect
                         className="board-slot-hl"
                         x={r.x}
@@ -534,10 +536,10 @@ export function BoardSvg({ state, highlights, spotlight, highlightSeat, thinking
                         width={r.w}
                         height={r.h}
                         rx={16}
-                        fill="#f0c964"
-                        opacity={0.4}
-                        stroke="#f0c964"
-                        strokeWidth={10}
+                        fill="#ffe27a"
+                        fillOpacity={0.08}
+                        stroke="#ffe066"
+                        strokeWidth={12}
                         filter="url(#hl-glow)"
                         pointerEvents="none"
                       />
@@ -1011,11 +1013,14 @@ export function BoardSvg({ state, highlights, spotlight, highlightSeat, thinking
             );
           })}
           {spotlight.locations.map((loc) => {
-            const pts = SLOT_CENTERS[loc] ?? [];
-            if (pts.length === 0) return null;
-            const pad = 130;
-            const xs = pts.map((p) => p.x);
-            const ys = pts.map((p) => p.y);
+            // 优先用精准校准的 SLOT_RECTS(与 token 渲染同一份框),
+            // 不存在该地点/特殊条目的矩形时安全回退到 SLOT_CENTERS 中心点。
+            const rects = SLOT_RECTS[loc] ?? [];
+            const pts = rects.length > 0 ? [] : SLOT_CENTERS[loc] ?? [];
+            const xs = rects.length > 0 ? rects.flatMap((r) => [r.x, r.x + r.w]) : pts.map((p) => p.x);
+            const ys = rects.length > 0 ? rects.flatMap((r) => [r.y, r.y + r.h]) : pts.map((p) => p.y);
+            if (xs.length === 0 || ys.length === 0) return null;
+            const pad = rects.length > 0 ? 46 : 130;
             const x = Math.min(...xs) - pad;
             const y = Math.min(...ys) - pad;
             const w = Math.max(...xs) - Math.min(...xs) + pad * 2;

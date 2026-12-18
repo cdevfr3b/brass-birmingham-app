@@ -28,6 +28,7 @@ import {
   buildActionLabel,
   buildCandidatesAt,
   buildSlotTargets,
+  canLandBuildAt,
   committedBeerFromGroups,
   describeAction,
   developDoubles,
@@ -331,29 +332,43 @@ export function useActionDraft({
     }
     const targets = targetsFor(selectedCard, legalActions);
     let buildSlots = buildSlotTargets(state, seat, targets);
-    // 产业预选:高亮只留能落该产业的槽位
-    if (buildIndustry !== null) {
+    // 产业预选:严格按官方落点规则过滤(单图标槽优先),用 canLandBuildAt 而非
+    // 带城市级回退的 placeableBuildsAt(回退只给点击容错,绝不用于高亮展示)。
+    const industryFocus = buildIndustry !== null;
+    if (industryFocus) {
       const ind = buildIndustry;
       buildSlots = buildSlots.filter(
         (s) =>
-          placeableBuildsAt(state, seat, candidates, s.location, s.slotIndex).filter(
-            (a) => a.industry === ind,
-          ).length > 0,
+          (targets.industries.get(s.location) ?? []).includes(ind) &&
+          canLandBuildAt(state, seat, s.location, s.slotIndex, ind),
       );
     }
-    const links = [...extendableLinks(candidates, pickedLinks)];
+    // 选定「建造 → 某产业」后清掉无关的铁路/运河 + 连线、可卖板块与啤酒圈高亮,
+    // 让棋盘只聚焦当前可选的合法建造槽位。
+    const links = industryFocus ? [] : [...extendableLinks(candidates, pickedLinks)];
     // 已放入路边:只留可继续点的边与啤酒源,其余高亮全清
     const slots =
-      pickedLinks.length > 0 ? [] : [...buildSlots, ...sellSlotTargets(candidates)];
+      pickedLinks.length > 0
+        ? []
+        : industryFocus
+          ? [...buildSlots]
+          : [...buildSlots, ...sellSlotTargets(candidates)];
     // 己方改建目标:仅在产业预选(按钮流走建造)时圈出,虚线圈 + 「改建」标——
     // 不预选时点击建筑默认走卖出,不圈以免误导
     const overbuildSlots =
-      buildIndustry !== null && pickedLinks.length === 0
+      industryFocus && pickedLinks.length === 0
         ? overbuildSlotTargets(state, seat, candidates.filter((a) => a.type === 'build' && a.industry === buildIndustry))
         : [];
     // 可建城市级高亮:所有可放置地点(与槽位高亮互补,找城更快)
     const locations = pickedLinks.length > 0 ? [] : [...new Set(buildSlots.map((s) => s.location))];
-    return { slots, links, locations, overbuildSlots, beerSources: computeBeerSources(), sellMerchants };
+    return {
+      slots,
+      links,
+      locations,
+      overbuildSlots,
+      beerSources: industryFocus ? emptyBeer : computeBeerSources(),
+      sellMerchants: industryFocus ? [] : sellMerchants,
+    };
   }, [selectedCard, legalActions, candidates, state.board.slots, state.merchants, seat, pickedLinks, buildIndustry, chosen, sellTile, sellGroups, sellMerchant, committedBeer]);
 
   const networkMatch = matchNetwork(candidates, pickedLinks);
@@ -826,6 +841,14 @@ export function useActionDraft({
   /** 产业预选切换:再点同一产业取消;切换时清掉槽位歧义与已选 build。 */
   const pickIndustry = (ind: IndustryType): void => {
     setBuildIndustry((prev) => (prev === ind ? null : ind));
+    // 切到建造流:清掉铺路/卖出/双轨酒源暂存,避免地图上残留无关高亮
+    setPickedLinks([]);
+    setSellTile(null);
+    setSellMerchant(null);
+    setSellBeer([]);
+    setSellGroups([]);
+    setBonusDevelop(null);
+    setNetworkBeer(null);
     setBuildChoices([]);
     setChoicesSlot(null);
     // 切换/取消产业预选:与此产业无关的显式选定失效(含一键出售)
@@ -955,7 +978,7 @@ export function useActionDraft({
   // (自家任意 + 连通第二条的对手酒厂);铺路未满两条时只留自家酒厂提示
   const highlightsFinal = useMemo(() => {
     let h = highlights;
-    if (pickedLinks.length > 0) {
+    if (pickedLinks.length > 0 && buildIndustry === null) {
       const base = h.beerSources ?? { locations: [], merchants: [] };
       h =
         networkBeerOptions.length > 0
@@ -970,7 +993,7 @@ export function useActionDraft({
     }
     if (resourceSourceSlots.length > 0) h = { ...h, resourceSources: resourceSourceSlots };
     return h;
-  }, [highlights, pickedLinks.length, networkBeerOptions, resourceSourceSlots]);
+  }, [highlights, pickedLinks.length, networkBeerOptions, resourceSourceSlots, buildIndustry]);
 
   return {
     candidates,
