@@ -17,3 +17,5 @@ docs
 coverage
 **/coverage
 *.tsbuildinfo
+cf-worker
+wrangler.jsonc

@@ -707,7 +707,7 @@ export function Lobby({
               ) : null}
               {onlineUnconfigured ? (
                 <p className="server-config-hint" data-testid="server-config-hint">
-                  当前页面托管在纯静态站点，需先填入云端服务器地址（例如 Render 免费服务 https://xxx.onrender.com）才可跨网联机；单人打 AI 可随时切回「离线 vs AI」零网络畅玩。
+                  当前页面托管在纯静态站点，需先填入云端服务器地址（例如 Cloudflare Workers 免费服务 https://xxx.workers.dev）才可跨网联机；单人打 AI 可随时切回「离线 vs AI」零网络畅玩。
                 </p>
               ) : null}
             </section>
@@ -715,7 +715,7 @@ export function Lobby({
 
           {!isOffline && wakeHint && !onlineUnconfigured ? (
             <p className="online-wake-hint" data-testid="online-wake-hint" role="status">
-              正在唤醒云端服务器（免费云端首次启动约需 20–50 秒，请稍候）…
+              正在唤醒云端服务器（如服务器刚休眠唤醒约需数秒，请稍候）…
             </p>
           ) : null}
 

@@ -5,7 +5,7 @@
 import type { Action, GameState, PlayerIndex } from '@brass/engine';
 import type { DecidingAgent, Decision } from './decision.js';
 import type { AgentContext, AgentPlugin } from './agents/contract.js';
-import { HeuristicAgent } from './heuristic.js';
+import { HeuristicAgent, scoreAction } from './heuristic.js';
 import lmV20260829 from './agents/lm-heuristic-v20260829.js';
 import jsbV20260903 from './agents/jsb-v20260903.js';
 import jsbV20260906Rollout from './agents/jsb-v20260906-rollout.js';
@@ -72,5 +72,5 @@ export function createBrowserAgent(spec: string, ctx: AgentContext): DecidingAge
   };
 }
 
-export { HeuristicAgent };
+export { HeuristicAgent, scoreAction };
 export type { DecidingAgent, Decision, AgentContext, AgentPlugin };

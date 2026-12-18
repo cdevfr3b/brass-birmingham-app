@@ -1,0 +1,16 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "WebWorker"],
+    "baseUrl": ".",
+    "paths": {
+      "@brass/engine": ["../packages/engine/src/index.ts"],
+      "@brass/protocol": ["../packages/protocol/src/index.ts"],
+      "@brass/llm/browser": ["../packages/llm/src/browser.ts"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}
