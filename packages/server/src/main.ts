@@ -23,6 +23,11 @@ async function main(): Promise<void> {
     aiPaceMs: Number(process.env['BRASS_AI_PACE_MS'] ?? 5000),
     roundBreakMs: Number(process.env['BRASS_ROUND_BREAK_MS'] ?? 5000),
   };
+  // Render 免费层要求绑 0.0.0.0；本机/测试未设 HOST 时维持原 listen(port) 行为（兼容 IPv6 回环）。
+  const host = process.env['HOST'];
+  if (host !== undefined && host !== '') {
+    options.host = host;
+  }
   const webDist = process.env['WEB_DIST'];
   if (webDist !== undefined && webDist !== '' && existsSync(webDist)) {
     options.staticDir = resolve(webDist);

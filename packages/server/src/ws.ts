@@ -64,6 +64,8 @@ export interface GameServerOptions {
    * 生产 main.ts 注入。
    */
   roundBreakMs?: number;
+  /** 监听主机（Render 免费层需绑 0.0.0.0；缺省/空串维持 listen(port) 原行为）。 */
+  host?: string;
 }
 
 export interface GameServer {
@@ -149,8 +151,29 @@ export async function createGameServer(options: GameServerOptions): Promise<Game
   const lastResort = new HeuristicAgent();
 
   const httpServer: Server = createServer((req, res) => {
-    if (req.url === '/health' || req.url === '/healthz') {
-      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+    // 用 pathname 匹配，兼容带查询参数的探针（如 /health?ts=...）；解析失败落回静态托管由它返回 400。
+    let pathname = '';
+    try {
+      pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
+    } catch {
+      // 交由 serveStatic 统一 400
+    }
+    if (pathname === '/health' || pathname === '/healthz') {
+      // Render 免费层冷启动探针可能先发 CORS 预检；给足响应头，让它不被浏览器/平台拦截。
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, {
+          'access-control-allow-origin': '*',
+          'access-control-allow-methods': 'GET, OPTIONS',
+          'cache-control': 'no-store',
+        });
+        res.end();
+        return;
+      }
+      res.writeHead(200, {
+        'content-type': 'application/json; charset=utf-8',
+        'access-control-allow-origin': '*',
+        'cache-control': 'no-store',
+      });
       res.end(JSON.stringify({ ok: true }));
       return;
     }
@@ -1078,10 +1101,15 @@ export async function createGameServer(options: GameServerOptions): Promise<Game
 
   await new Promise<void>((resolveListen, rejectListen) => {
     httpServer.once('error', rejectListen);
-    httpServer.listen(options.port, () => {
+    const onListening = (): void => {
       httpServer.removeListener('error', rejectListen);
       resolveListen();
-    });
+    };
+    if (options.host !== undefined && options.host !== '') {
+      httpServer.listen(options.port, options.host, onListening);
+    } else {
+      httpServer.listen(options.port, onListening);
+    }
   });
   const address = httpServer.address();
   const port = typeof address === 'object' && address !== null ? address.port : options.port;

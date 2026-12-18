@@ -13,6 +13,7 @@ import { useGameStore } from '../game/store';
 import { readRecordFile } from '../game/importRecord';
 import { OFFLINE_AI_PACE_KEY, readOfflineAIPace } from '../offline/localTransport';
 import type { PwaStatus } from '../offline/pwa';
+import { DEFAULT_SERVER_URL } from '../App';
 
 export type PlayMode = 'offline' | 'online';
 
@@ -23,6 +24,41 @@ export interface LobbyProps {
   serverUrl?: string;
   onServerUrlChange?: (url: string) => void;
   pwaStatus?: PwaStatus;
+  /** false = 当前页面无可用云端端点（纯静态站点且无默认服务器）：只展示静态引导，绝不硬连。 */
+  onlineConfigured?: boolean;
+  effectiveServerUrl?: string;
+  /** 邀请链接预填的房间号。 */
+  initialJoinCode?: string;
+  /** 后台轻量唤醒用的 /health URL；null = 不做唤醒 fetch。 */
+  healthUrl?: string | null;
+}
+
+export interface RoomViewProps {
+  store: GameStore;
+  /** 分享邀请链接时附带的服务器地址（当前实际使用的地址）。 */
+  shareServerUrl?: string;
+}
+
+/**
+ * 构建邀请链接：基于当前页面地址生成 `?mode=online&room=XXXXXX`。
+ * 只有当分享地址非空且不同于构建期默认地址时才附加 `&server=...`，避免链接冗余。
+ */
+export function buildInviteUrl(
+  baseHref: string,
+  roomCode: string,
+  shareServerUrl?: string,
+  defaultServerUrl: string = DEFAULT_SERVER_URL,
+): string {
+  const url = new URL('./', baseHref || 'http://localhost/');
+  url.search = '';
+  url.hash = '';
+  url.searchParams.set('mode', 'online');
+  url.searchParams.set('room', roomCode);
+  const server = (shareServerUrl ?? '').trim();
+  if (server !== '' && server !== defaultServerUrl.trim()) {
+    url.searchParams.set('server', server);
+  }
+  return url.toString();
 }
 
 const OFFLINE_NICK_KEY = 'brass:offline-nickname';
@@ -252,10 +288,15 @@ export function Lobby({
   serverUrl = '',
   onServerUrlChange,
   pwaStatus,
+  onlineConfigured = true,
+  effectiveServerUrl,
+  initialJoinCode,
+  healthUrl,
 }: LobbyProps): ReactElement {
   const s = useGameStore(store);
   const connected = s.connection === 'connected';
   const isOffline = mode === 'offline';
+  const onlineUnconfigured = !isOffline && onlineConfigured === false;
 
   const [createNick, setCreateNick] = useState(() =>
     isOffline ? (safeStorage()?.getItem(OFFLINE_NICK_KEY) ?? '我') : '',
@@ -269,11 +310,27 @@ export function Lobby({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [aiPaceMs, setAiPaceMs] = useState<number>(() => readOfflineAIPace(safeStorage()));
 
+  const normalizedInviteCode = (initialJoinCode ?? '')
+    .toUpperCase()
+    .replace(/\s/g, '')
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 6);
   const [joinNick, setJoinNick] = useState('');
-  const [joinCode, setJoinCode] = useState('');
+  const [joinCode, setJoinCode] = useState(normalizedInviteCode);
   const [serverDraft, setServerDraft] = useState(serverUrl);
-  const [showServerConfig, setShowServerConfig] = useState(serverUrl !== '');
+  // 无云端端点时默认展开，直接给出可操作的地址输入框（静态展示、无闪烁）。
+  const [showServerConfig, setShowServerConfig] = useState(
+    onlineConfigured === false || serverUrl !== '',
+  );
+  const [wakeHint, setWakeHint] = useState(false);
+  const wakeFetchRef = useRef<string | null>(null);
+  const onlineRetrying =
+    !isOffline && onlineConfigured && !connected && !s.reconnectExhausted && s.reconnectAttempt > 0;
   const importFileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (onlineUnconfigured) setShowServerConfig(true);
+  }, [onlineUnconfigured]);
 
   // 模式切换时同步离线默认项（离线模式默认昵称"我"且满配 AI）
   useEffect(() => {
@@ -304,6 +361,35 @@ export function Lobby({
       return next;
     });
   }, [aiCount, isOffline, playerCount, s.agentPlugins, s.defaultAISpec]);
+
+  // Render 免费层冷启动唤醒：connecting 超过 2.5s 或处于退避重连等待时显示静止温和提示；
+  // 同时每个 healthUrl 只发一次后台 /health fetch 辅助唤醒。连上/切离线/停机即清提示，不做闪烁动画。
+  useEffect(() => {
+    if (isOffline || !onlineConfigured || connected || s.reconnectExhausted) {
+      setWakeHint(false);
+      if (connected) wakeFetchRef.current = null;
+      return;
+    }
+    if (
+      healthUrl != null &&
+      healthUrl !== '' &&
+      wakeFetchRef.current !== healthUrl &&
+      typeof fetch === 'function'
+    ) {
+      wakeFetchRef.current = healthUrl;
+      void fetch(healthUrl, { cache: 'no-store' }).catch(() => undefined);
+    }
+    if (s.reconnectAttempt > 0) {
+      setWakeHint(true);
+      return;
+    }
+    if (s.connection !== 'connecting') {
+      setWakeHint(false);
+      return;
+    }
+    const timer = setTimeout(() => setWakeHint(true), 2500);
+    return () => clearTimeout(timer);
+  }, [isOffline, onlineConfigured, connected, s.reconnectExhausted, s.reconnectAttempt, s.connection, healthUrl]);
 
   const onCreateOffline = (e: FormEvent): void => {
     e.preventDefault();
@@ -410,13 +496,17 @@ export function Lobby({
         ) : null}
 
         <p
-          className={`connection-pill ${isOffline ? 'ok' : (CONNECTION_TONE[s.connection] ?? 'bad')}`}
+          className={`connection-pill ${isOffline ? 'ok' : onlineUnconfigured ? 'neutral' : onlineRetrying ? 'pending' : (CONNECTION_TONE[s.connection] ?? 'bad')}`}
           data-testid="connection-status"
         >
           <span className="connection-dot" aria-hidden="true" />
           {isOffline
             ? '离线引擎就绪 · 内置 AI 零网络'
-            : (CONNECTION_LABEL[s.connection] ?? s.connection)}
+            : onlineUnconfigured
+              ? '未配置云端联机服务器'
+              : onlineRetrying
+                ? '连接中…'
+                : (CONNECTION_LABEL[s.connection] ?? s.connection)}
         </p>
       </header>
 
@@ -615,7 +705,32 @@ export function Lobby({
                   </button>
                 </form>
               ) : null}
+              {onlineUnconfigured ? (
+                <p className="server-config-hint" data-testid="server-config-hint">
+                  当前页面托管在纯静态站点，需先填入云端服务器地址（例如 Render 免费服务 https://xxx.onrender.com）才可跨网联机；单人打 AI 可随时切回「离线 vs AI」零网络畅玩。
+                </p>
+              ) : null}
             </section>
+          ) : null}
+
+          {!isOffline && wakeHint && !onlineUnconfigured ? (
+            <p className="online-wake-hint" data-testid="online-wake-hint" role="status">
+              正在唤醒云端服务器（免费云端首次启动约需 20–50 秒，请稍候）…
+            </p>
+          ) : null}
+
+          {!isOffline && s.reconnectExhausted ? (
+            <div className="online-retry-bar" data-testid="online-retry-bar" role="status">
+              <span>暂时无法连上联机服务器，请检查地址或稍后重试</span>
+              <button
+                type="button"
+                className="btn-ghost"
+                data-testid="online-retry-connect"
+                onClick={() => store.connect()}
+              >
+                重新连接
+              </button>
+            </div>
           ) : null}
 
           <div className="lobby-panels">
@@ -722,6 +837,11 @@ export function Lobby({
             <form className="panel" data-testid="join-form" onSubmit={onJoin}>
               <h2 className="panel-title">加入房间</h2>
               <p className="panel-desc">输入朋友分享的 6 位房间号</p>
+              {normalizedInviteCode !== '' && joinCode === normalizedInviteCode ? (
+                <p className="invite-prefill-hint" data-testid="invite-prefill-hint">
+                  已从邀请链接填入房间号 {normalizedInviteCode}，输入昵称即可加入
+                </p>
+              ) : null}
               <Field label="昵称">
                 <input
                   data-testid="join-nickname"
@@ -786,11 +906,20 @@ export function Lobby({
   );
 }
 
-export function RoomView({ store }: { store: GameStore }): ReactElement {
+export function RoomView({ store, shareServerUrl }: RoomViewProps): ReactElement {
   const s = useGameStore(store);
   const room = s.room;
   // 房间创建后自动复制房间号（clipboard 可用时写入剪贴板，不可用/被拒时静默降级为手动复制）。
   const [autoCopied, setAutoCopied] = useState<'idle' | 'copied' | 'manual'>('idle');
+  const [inviteState, setInviteState] = useState<'idle' | 'copied' | 'manual'>('idle');
+  const inviteUrl = buildInviteUrl(
+    typeof window === 'undefined' ? '' : window.location.href,
+    room?.code ?? '',
+    shareServerUrl,
+  );
+  useEffect(() => {
+    setInviteState('idle');
+  }, [room?.code]);
   useEffect(() => {
     if (room === null || autoCopied !== 'idle') return;
     const write = navigator.clipboard?.writeText;
@@ -846,6 +975,49 @@ export function RoomView({ store }: { store: GameStore }): ReactElement {
             房主指定了种子
           </p>
         ) : null}
+        <div className="invite-link-row" data-testid="invite-link-row">
+          <button
+            type="button"
+            className="btn-ghost"
+            data-testid="copy-invite-link"
+            onClick={() => {
+              const write = navigator.clipboard?.writeText;
+              if (typeof write === 'function') {
+                void write(inviteUrl)
+                  .then(() => setInviteState('copied'))
+                  .catch(() => setInviteState('manual'));
+              } else {
+                setInviteState('manual');
+              }
+            }}
+          >
+            复制邀请链接
+          </button>
+          {typeof navigator !== 'undefined' && typeof navigator.share === 'function' ? (
+            <button
+              type="button"
+              className="btn-ghost"
+              data-testid="share-invite"
+              onClick={() => {
+                void navigator
+                  .share({ title: 'Brass: Birmingham', text: '加入我的联机对局', url: inviteUrl })
+                  .then(() => setInviteState('copied'))
+                  .catch(() => undefined);
+              }}
+            >
+              分享给朋友
+            </button>
+          ) : null}
+          {inviteState === 'copied' ? (
+            <span className="invite-copied-badge" data-testid="invite-copied-badge">
+              已复制邀请链接
+            </span>
+          ) : inviteState === 'manual' ? (
+            <span className="invite-copied-badge manual" data-testid="invite-copied-badge">
+              请手动复制：{inviteUrl}
+            </span>
+          ) : null}
+        </div>
       </section>
 
       <section className="seat-panel">

@@ -32,6 +32,8 @@ jobs:
 
       - name: Build offline PWA bundle
         run: npm run build -w @brass/web
+        env:
+          VITE_DEFAULT_SERVER_URL: ${{ vars.BRASS_SERVER_URL || '' }}
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

@@ -4479,3 +4479,123 @@ input {
     padding: 6px 12px;
   }
 }
+
+/* ---- 在线联机：静态引导 / 唤醒提示 / 重试 / 邀请链接（暗金主题） ---- */
+/* 中性态：纯静态站点无云端地址——静止灰点，绝不闪烁。 */
+.connection-pill.neutral {
+  color: #b9b3a5;
+  border-color: #4a4335;
+}
+
+.connection-pill.neutral .connection-dot {
+  background: #9a9384;
+}
+
+.server-config-hint {
+  max-width: 620px;
+  margin: 10px auto 0;
+  padding: 10px 14px;
+  border: 1px solid #4a3d28;
+  border-radius: 8px;
+  background: rgba(201, 168, 106, 0.07);
+  color: #d6cdb9;
+  font-size: 0.84rem;
+  line-height: 1.6;
+  text-align: left;
+}
+
+.online-wake-hint {
+  max-width: 620px;
+  margin: 0 auto 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: rgba(212, 172, 13, 0.08);
+  border: 1px solid #5a4d2e;
+  color: #e2cf9a;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.online-retry-bar {
+  max-width: 620px;
+  margin: 0 auto 14px;
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid #5a4d2e;
+  border-radius: 8px;
+  background: rgba(26, 29, 35, 0.8);
+  color: #d6cdb9;
+  font-size: 0.86rem;
+}
+
+.online-retry-bar .btn-ghost {
+  padding: 5px 14px;
+  color: #e2cf9a;
+  border-color: #8a7448;
+}
+
+.invite-prefill-hint {
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(201, 168, 106, 0.1);
+  color: #d9b571;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.invite-link-row {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.invite-link-row .btn-ghost {
+  padding: 6px 14px;
+  font-size: 0.82rem;
+  color: #d9b571;
+  border-color: #6b5a38;
+}
+
+.invite-copied-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  color: #9fe0ad;
+  background: rgba(88, 196, 123, 0.12);
+  border: 1px solid rgba(88, 196, 123, 0.35);
+}
+
+.invite-copied-badge.manual {
+  color: #e2cf9a;
+  background: rgba(212, 172, 13, 0.1);
+  border-color: #5a4d2e;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+@media (max-width: 600px) {
+  .server-config-form {
+    flex-wrap: wrap;
+  }
+  .server-config-save {
+    flex: 1 1 100%;
+  }
+  .server-config-hint,
+  .online-wake-hint,
+  .online-retry-bar {
+    padding: 8px 10px;
+    font-size: 0.8rem;
+  }
+  .invite-link-row {
+    gap: 6px;
+  }
+}

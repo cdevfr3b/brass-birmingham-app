@@ -1,0 +1,19 @@
+# 精简 Docker 构建上下文：只送构建所需源码，绝不打入本地测试产物与未跟踪文件。
+node_modules
+**/node_modules
+.git
+.github
+packages/web/dist
+packages/server/dist
+# 未跟踪的第三方代理脚本——构建上下文里也不带入，杜绝泄漏。
+codebuddy-anthropic-proxy.mjs
+*.db
+*.db-*
+.env
+.env.*
+docs
+*.log
+.DS_Store
+coverage
+**/coverage
+*.tsbuildinfo

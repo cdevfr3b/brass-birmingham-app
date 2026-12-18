@@ -70,6 +70,11 @@ export const FIXED_SEATS_KEY_PREFIX = 'brass:fixedseats:';
 export const TAKEOVER_WINDOW_MS = 10_000;
 /** 回看模式持久化键(`brass:review` = {record, step, viewSeat};刷新不丢,除非手动"离开回看")。 */
 export const REVIEW_KEY = 'brass:review';
+/**
+ * 被动断线的指数退避序列（ms，按第几次重连取值，末位封顶 15s）。
+ * 仅当构造时未显式传 `reconnectDelayMs` 才启用；显式传值（含单测传 0）一律固定延时。
+ */
+export const RECONNECT_BACKOFF_MS: readonly number[] = [1000, 2000, 4000, 8000, 15000, 15000];
 
 /** 浏览器环境取 localStorage；隐私模式/非浏览器降级为 null（不持久化）。 */
 function defaultStorage(): SessionStorageLike | null {
@@ -221,6 +226,10 @@ export interface GameStoreState {
   remoteDrafts: Partial<Record<PlayerIndex, DraftPreview>>;
   /** 最近一次"重置本回合"广播（n 单调递增作触发键）。 */
   resetNotice: { seat: PlayerIndex; n: number } | null;
+  /** 连续被动断线后已安排的重连次数（连上/手动 connect 清零）。 */
+  readonly reconnectAttempt: number;
+  /** 重连次数用尽后停机（等用户手动重连），供 UI 显示静止提示而非无限闪烁。 */
+  readonly reconnectExhausted: boolean;
   /** 回看模式:导入的对局记录 + 当前步数(已应用行动数)与视角座位;null=不在回看。 */
   review: { record: GameRecord; step: number; viewSeat: PlayerIndex } | null;
   /** 可用 AI 插件清单（list_agent_plugins 拉取；大厅 AI 席位下拉用）。 */
@@ -253,14 +262,26 @@ const INITIAL_STATE: GameStoreState = {
   fixedSeats: null,
   remoteDrafts: {},
   resetNotice: null,
+  reconnectAttempt: 0,
+  reconnectExhausted: false,
   review: null,
   agentPlugins: [],
   defaultAISpec: null,
 };
 
 export interface GameStoreOptions {
-  /** 被动断线后的重连延时，默认 1000ms（测试传 0）。 */
+  /**
+   * 被动断线后的固定重连延时（测试传 0）。显式传值时走固定延时，兼容既有单测；
+   * 不传则按 RECONNECT_BACKOFF_MS 指数退避（首连 1000ms，上限 15s）。
+   */
   reconnectDelayMs?: number;
+  /** 连续重连次数上限，默认 6；用尽后停机并置 reconnectExhausted，等用户手动重连。 */
+  maxReconnectAttempts?: number;
+  /**
+   * 在线防休眠保活心跳间隔（ms），默认 0 = 不启动定时器。
+   * 仅在线模式构造 GameStore 时显式传 240_000（4 分钟）；离线模式与既有单测不传，零多余定时器。
+   */
+  keepaliveIntervalMs?: number;
   /** token/owner 持久化存储，默认 localStorage；传 null 关闭持久化。 */
   storage?: SessionStorageLike | null;
   /** 本标签页 id（owner 标记用），默认随机生成。 */
@@ -274,7 +295,11 @@ export class GameStore {
   private readonly listeners = new Set<() => void>();
   private intentionalClose = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private readonly reconnectDelayMs: number;
+  /** undefined = 未显式传入 → 指数退避；显式传入（含 0）→ 固定延时。 */
+  private readonly reconnectDelayMs: number | undefined;
+  private readonly maxReconnectAttempts: number;
+  private readonly keepaliveIntervalMs: number;
+  private keepaliveTimer: ReturnType<typeof setInterval> | null = null;
   private readonly storage: SessionStorageLike | null;
   private readonly tabId: string;
   private readonly takeoverWindowMs: number;
@@ -287,7 +312,9 @@ export class GameStore {
     private readonly client: GameClient,
     options: GameStoreOptions = {},
   ) {
-    this.reconnectDelayMs = options.reconnectDelayMs ?? 1000;
+    this.reconnectDelayMs = options.reconnectDelayMs;
+    this.maxReconnectAttempts = options.maxReconnectAttempts ?? 6;
+    this.keepaliveIntervalMs = options.keepaliveIntervalMs ?? 0;
     this.storage = options.storage === undefined ? defaultStorage() : options.storage;
     this.tabId = options.tabId ?? randomTabId();
     this.takeoverWindowMs = options.takeoverWindowMs ?? TAKEOVER_WINDOW_MS;
@@ -305,19 +332,33 @@ export class GameStore {
     };
   };
 
-  /** 主动建连（也用于自动重连）。已连接时为空操作（重复调用不打断现有连接）。 */
+  /**
+   * 用户/调用方主动建连：清零退避计数与停机标记（含已连接时，避免残留旧计数）。
+   * 已连接时不打断现有连接。自动重连定时器走 openConnection()，不会误清零计数。
+   */
   connect(): void {
+    if (this.state.reconnectAttempt !== 0 || this.state.reconnectExhausted) {
+      this.patch({ reconnectAttempt: 0, reconnectExhausted: false });
+    }
     if (this.state.connection === 'connected') return;
     this.intentionalClose = false;
     this.clearReconnectTimer();
+    this.openConnection();
+  }
+
+  /** 实际发起连接（内部用：自动重连不清零退避计数）。 */
+  private openConnection(): void {
+    if (this.state.connection === 'connected') return;
+    this.intentionalClose = false;
     this.patch({ connection: 'connecting' });
     this.client.connect();
   }
 
-  /** 主动断开：不自动重连。 */
+  /** 主动断开：不自动重连，清掉保活定时器。 */
   disconnect(): void {
     this.intentionalClose = true;
     this.clearReconnectTimer();
+    this.clearKeepaliveTimer();
     this.client.close();
     this.patch({ connection: 'disconnected' });
   }
@@ -391,8 +432,12 @@ export class GameStore {
   /**
    * 刷新恢复：扫描 storage 里的 `brass:token:*`，取到即置 token（之后 connect
    * 会自动 resume）。返回是否找到。多房间 token 并存时取先扫到的（M2 单房间足够）。
+   *
+   * mode 隔离离线/在线会话（修复跨模式串扰）：'offline' 只认 loc_* 本地 token，
+   * 'online' 只认云端 token，绝不把离线 token 发往云端 resume、也绝不清掉离线存档；
+   * 不传 mode 保持原行为（兼容既有单测与注入 store 的调用）。
    */
-  restoreSession(): boolean {
+  restoreSession(mode?: 'offline' | 'online'): boolean {
     if (this.storage === null) return false;
     // 回看模式优先恢复(刷新保持在回看界面;与房间会话互不冲突,后台照常重连)
     const reviewRaw = this.storage.getItem(REVIEW_KEY);
@@ -417,6 +462,9 @@ export class GameStore {
       if (key === null || !key.startsWith(TOKEN_KEY_PREFIX)) continue;
       const token = this.storage.getItem(key);
       if (token === null) continue;
+      const isLocal = token.startsWith('loc_');
+      if (mode === 'offline' && !isLocal) continue;
+      if (mode === 'online' && isLocal) continue;
       this.persistedCode = key.slice(TOKEN_KEY_PREFIX.length);
       this.patch({ token });
       return true;
@@ -611,9 +659,10 @@ export class GameStore {
     this.client.send(msg);
   }
 
-  /** 连上：若持 token（曾入房/入过对局）自动 resume 抢回座位（先写 owner 标记）。 */
+  /** 连上：清零退避计数、启动在线保活心跳；若持 token 自动 resume 抢回座位（先写 owner 标记）。 */
   private handleOpen(): void {
-    this.patch({ connection: 'connected' });
+    this.patch({ connection: 'connected', reconnectAttempt: 0, reconnectExhausted: false });
+    this.startKeepalive();
     if (this.state.token !== null) {
       this.writeOwnerMarker();
       this.client.send({
@@ -626,26 +675,59 @@ export class GameStore {
 
   /**
    * 被动 close：他 tab 新鲜抢座 → takenOver（停自动重连，避免两标签互踢）；
-   * 否则一律安排自动重连。
+   * 次数用尽 → reconnectExhausted 停机（等用户手动 connect）；否则指数退避安排重连。
    */
   private handleClose(): void {
     if (this.intentionalClose) return;
+    this.clearKeepaliveTimer();
     if (this.state.token !== null && this.foreignFreshOwner()) {
       this.patch({ connection: 'disconnected', takenOver: true });
       return;
     }
-    this.patch({ connection: 'disconnected' });
+    if (this.state.reconnectAttempt >= this.maxReconnectAttempts) {
+      this.patch({ connection: 'disconnected', reconnectExhausted: true });
+      return;
+    }
+    const attempt = this.state.reconnectAttempt;
+    const delay =
+      this.reconnectDelayMs !== undefined
+        ? this.reconnectDelayMs
+        : RECONNECT_BACKOFF_MS[Math.min(attempt, RECONNECT_BACKOFF_MS.length - 1)] ?? 1000;
+    this.patch({ connection: 'disconnected', reconnectAttempt: attempt + 1 });
     this.clearReconnectTimer();
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
-      this.connect();
-    }, this.reconnectDelayMs);
+      this.openConnection();
+    }, delay);
   }
 
   private clearReconnectTimer(): void {
     if (this.reconnectTimer !== null) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
+    }
+  }
+
+  /**
+   * 在线防休眠保活：每 keepaliveIntervalMs 发一次应用层 ping（try/catch + readyState 由
+   * GameClient.send 守门，连接非 open 时静默忽略）。仅在线模式显式传间隔时启用。
+   */
+  private startKeepalive(): void {
+    this.clearKeepaliveTimer();
+    if (this.keepaliveIntervalMs <= 0) return;
+    this.keepaliveTimer = setInterval(() => {
+      try {
+        this.client.send({ type: 'ping', protocolVersion: PROTOCOL_VERSION });
+      } catch {
+        // 连接过渡态（断线/重连中）：忽略本拍，handleClose 已清 timer。
+      }
+    }, this.keepaliveIntervalMs);
+  }
+
+  private clearKeepaliveTimer(): void {
+    if (this.keepaliveTimer !== null) {
+      clearInterval(this.keepaliveTimer);
+      this.keepaliveTimer = null;
     }
   }
 

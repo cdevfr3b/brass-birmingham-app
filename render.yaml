@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: brass-birmingham-server
+    runtime: docker
+    plan: free
+    region: oregon
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: DB_PATH
+        value: /tmp/brass.db
+      - key: BRASS_AI_PACE_MS
+        value: "2000"
+      - key: BRASS_ROUND_BREAK_MS
+        value: "2500"
